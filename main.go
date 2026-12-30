@@ -26,6 +26,9 @@ import (
 //go:embed index.html
 var page []byte
 
+//go:embed neon.woff2
+var font []byte
+
 //go:embed code.html
 var codePage []byte
 
@@ -58,6 +61,12 @@ func newHandler(st *Store, code string) http.Handler {
 			return
 		}
 		w.Write(page)
+	})
+
+	mux.HandleFunc("GET /neon.woff2", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		w.Write(font)
 	})
 
 	// ?v=N : 204 si le client est déjà à jour, donc l'actualisation ne coûte presque rien.

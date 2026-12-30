@@ -33,16 +33,16 @@ type Guest struct {
 
 type Item struct {
 	ID      string         `json:"id"`
-	Cat     string         `json:"cat"`
 	Name    string         `json:"name"`
 	Unit    string         `json:"unit"`
-	Qty     float64        `json:"qty"`
+	Qty     float64        `json:"qty"`     // 0 : apport libre, hors liste
 	PerHead bool           `json:"perHead"` // Qty est par personne
 	Claims  map[string]int `json:"claims"`  // id invité -> quantité amenée
 }
 
 type State struct {
 	V      int     `json:"v"`
+	Rev    int     `json:"rev"` // version de la liste de départ, voir migrate
 	Next   int     `json:"next"`
 	Info   Info    `json:"info"`
 	Guests []Guest `json:"guests"`
@@ -89,6 +89,9 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("%s est abîmé, je n'y touche pas : %w", path, err)
 	}
 	s.raw, s.v = b, st.V
+	if st.migrate() {
+		return s, s.commit(st)
+	}
 	return s, nil
 }
 
@@ -170,6 +173,12 @@ func (st *State) dropClaims(guestID string) {
 	for i := range st.Items {
 		delete(st.Items[i].Claims, guestID)
 	}
+	st.dropOrphans()
+}
+
+// dropOrphans retire les apports libres que plus personne n'amène.
+func (st *State) dropOrphans() {
+	st.Items = slices.DeleteFunc(st.Items, func(i Item) bool { return i.Qty == 0 && len(i.Claims) == 0 })
 }
 
 func (st *State) apply(op Op) error {
@@ -211,21 +220,17 @@ func (st *State) apply(op Op) error {
 			st.dropClaims(op.ID)
 		}
 
-	case "item": // Who + N : la personne qui l'ajoute l'amène aussi
+	case "item": // Who + N : la personne qui l'ajoute l'amène aussi (obligatoire si Qty = 0)
 		it := op.Item
-		it.Name, it.Unit, it.Cat = text(it.Name, 60), text(it.Unit, 20), text(it.Cat, 20)
+		it.Name, it.Unit = text(it.Name, 80), text(it.Unit, 20)
 		if it.Name == "" {
 			return userErr("Il faut un nom")
 		}
-		if !slices.Contains([]string{"boire", "manger", "matos", "apres"}, it.Cat) {
-			it.Cat = "matos"
-		}
-		if !(it.Qty > 0 && it.Qty <= 999) {
+		if !(it.Qty >= 0 && it.Qty <= 999) {
 			return userErr("La quantité doit être entre 0 et 999")
 		}
-		it.Qty = math.Round(it.Qty*100) / 100
-		if it.Qty == 0 {
-			it.Qty = 0.01
+		if it.Qty > 0 {
+			it.Qty = max(0.01, math.Round(it.Qty*100)/100)
 		}
 		if it.ID != "" {
 			i := st.item(it.ID)
@@ -234,6 +239,7 @@ func (st *State) apply(op Op) error {
 			}
 			it.Claims = st.Items[i].Claims
 			st.Items[i] = it
+			st.dropOrphans()
 			return nil
 		}
 		if len(st.Items) >= 300 {
@@ -241,8 +247,8 @@ func (st *State) apply(op Op) error {
 		}
 		it.ID, it.Claims = st.newID("i"), map[string]int{}
 		st.Items = append(st.Items, it)
-		if op.N > 0 {
-			return st.claim(it.ID, op.Who, op.N)
+		if op.N > 0 || it.Qty == 0 {
+			return st.claim(it.ID, op.Who, max(1, op.N))
 		}
 
 	case "item.del":
@@ -273,6 +279,7 @@ func (st *State) claim(itemID, who string, n int) error {
 	}
 	if n <= 0 {
 		delete(st.Items[i].Claims, who)
+		st.dropOrphans()
 		return nil
 	}
 	if st.Guests[g].Status == "non" {
@@ -285,31 +292,36 @@ func (st *State) claim(itemID, who string, n int) error {
 	return nil
 }
 
-// seed : liste de départ, à élaguer. Les quantités par personne suivent le nombre d'invités.
+// seed : le strict minimum. Les quantités par personne suivent le nombre d'invités.
 func seed() State {
-	st := State{V: 1, Info: Info{Expected: 10}, Guests: []Guest{}}
+	st := State{V: 1, Rev: 1, Info: Info{Expected: 10}, Guests: []Guest{}}
 	for _, it := range []Item{
-		{Cat: "boire", Name: "Champagne ou crémant", Unit: "bouteilles", Qty: 0.35, PerHead: true},
-		{Cat: "boire", Name: "Bières", Unit: "canettes", Qty: 2, PerHead: true},
-		{Cat: "boire", Name: "Vin", Unit: "bouteilles", Qty: 0.3, PerHead: true},
-		{Cat: "boire", Name: "Jus et softs", Unit: "bouteilles", Qty: 0.4, PerHead: true},
-		{Cat: "boire", Name: "Glaçons", Unit: "sacs", Qty: 0.2, PerHead: true},
-		{Cat: "manger", Name: "Trucs d'apéro", Unit: "paquets", Qty: 0.5, PerHead: true},
-		{Cat: "manger", Name: "Plat à partager", Unit: "plats", Qty: 0.25, PerHead: true},
-		{Cat: "manger", Name: "Pain", Unit: "baguettes", Qty: 0.4, PerHead: true},
-		{Cat: "manger", Name: "Plateau de fromages", Qty: 1},
-		{Cat: "manger", Name: "Dessert", Unit: "desserts", Qty: 0.2, PerHead: true},
-		{Cat: "matos", Name: "Enceinte", Qty: 1},
-		{Cat: "matos", Name: "Verres", Unit: "verres", Qty: 2, PerHead: true},
-		{Cat: "matos", Name: "Assiettes et couverts", Unit: "lots", Qty: 1, PerHead: true},
-		{Cat: "matos", Name: "Tire-bouchon", Qty: 1},
-		{Cat: "matos", Name: "Jeux", Unit: "jeux", Qty: 2},
-		{Cat: "apres", Name: "Sacs poubelle", Unit: "rouleaux", Qty: 1},
-		{Cat: "apres", Name: "Café et petit-déj", Qty: 1},
-		{Cat: "apres", Name: "Doliprane", Unit: "boîtes", Qty: 1},
+		{Name: "Champagne ou crémant", Unit: "bouteilles", Qty: 0.35, PerHead: true},
+		{Name: "Bières", Unit: "canettes", Qty: 2, PerHead: true},
+		{Name: "Softs", Unit: "bouteilles", Qty: 0.4, PerHead: true},
+		{Name: "Trucs d'apéro", Unit: "paquets", Qty: 0.5, PerHead: true},
+		{Name: "Plat à partager", Unit: "plats", Qty: 0.25, PerHead: true},
+		{Name: "Dessert", Unit: "desserts", Qty: 0.2, PerHead: true},
+		{Name: "Glaçons", Unit: "sacs", Qty: 2},
+		{Name: "Enceinte", Qty: 1},
 	} {
 		it.ID, it.Claims = st.newID("i"), map[string]int{}
 		st.Items = append(st.Items, it)
 	}
 	return st
+}
+
+// migrate allège la première liste de départ, sans toucher à ce que quelqu'un a déjà pris.
+func (st *State) migrate() bool {
+	if st.Rev >= 1 {
+		return false
+	}
+	old := []string{"Vin", "Pain", "Plateau de fromages", "Verres", "Assiettes et couverts", "Tire-bouchon",
+		"Jeux", "Sacs poubelle", "Café et petit-déj", "Doliprane"}
+	st.Items = slices.DeleteFunc(st.Items, func(i Item) bool {
+		return len(i.Claims) == 0 && slices.Contains(old, i.Name)
+	})
+	st.Rev = 1
+	st.V++
+	return true
 }

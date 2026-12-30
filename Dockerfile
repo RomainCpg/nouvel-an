@@ -2,7 +2,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH TARGETVARIANT
 WORKDIR /src
-COPY go.mod *.go *.html ./
+COPY go.mod *.go *.html *.woff2 ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
     go build -trimpath -ldflags="-s -w" -o /nouvel-an .
 

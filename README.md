@@ -2,12 +2,13 @@
 
 Qui vient, qui amène quoi, et ce qu'il manque. Pensé pour le téléphone, sans compte : chacun donne son prénom.
 
-- **La liste** : chacun prend une ligne, en entier ou en partie. Une quantité peut être fixe ou par personne ; dans ce cas elle suit le nombre d'invités.
-- **Qui vient** : réponse, accompagnants, dodo sur place, places en voiture, allergies. Si quelqu'un annule, ce qu'il amenait redevient manquant.
-- **Infos** : adresse, heure, nombre prévu, notes.
+- **J'amène…** : chacun écrit librement ce qu'il apporte, que ce soit dans la liste ou pas.
+- **Il manque** : une courte liste de base. On ajoute une ligne en l'écrivant, on la vire avec ×, on en prend tout ou partie. Une quantité par personne suit le nombre d'invités.
+- **Qui amène quoi** : une carte par personne, avec accompagnants, dodo, places en voiture, allergies. Si quelqu'un annule, ce qu'il prenait dans la liste redevient manquant.
+- **Infos** : heure, adresse, nombre prévu, notes.
 - **Rappel WhatsApp** : un message tout prêt avec ce qu'il manque.
 
-Technique : un binaire Go sans dépendance, une page HTML embarquée, un fichier JSON.
+Technique : un binaire Go sans dépendance, une page HTML embarquée, un fichier JSON. Police Tilt Neon (licence OFL, `neon-OFL.txt`).
 
 ## Infos
 - Port sur la Pi : 2027
