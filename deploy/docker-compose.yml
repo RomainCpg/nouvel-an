@@ -1,0 +1,15 @@
+services:
+  MONPROJET:
+  image: ghcr.io/romaincpg/MONPROJET:latest
+  container_name: MONPROJET
+  restart: unless-stopped
+  ports:
+    - "PORT_PI:8000" # PORT_PI = un port libre sur la Pi
+  volumes:
+    - ./data:/data
+  # env_file: .env # décommente si le projet a des secrets
+  mem_limit: 150m
+  cpus: 1
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }

@@ -1,0 +1,14 @@
+name: Build image
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # bouton « Run workflow » dans l'onglet Actions
+
+jobs:
+  build:
+    if: ${{ !github.event.repository.is_template }}
+    uses: RomainCpg/workflows/.github/workflows/docker-build.yml@main
+    permissions:
+      contents: read
+      packages: write
